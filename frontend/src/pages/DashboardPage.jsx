@@ -1,91 +1,165 @@
-﻿import { useState } from "react";
-
-const initialTasks = [
-  {
-    id: 1,
-    title: "Przygotować strukturę projektu",
-    description: "Frontend React oraz backend Express.",
-    status: "todo",
-    assignee: "Paweł",
-  },
-  {
-    id: 2,
-    title: "Zaprojektować ekran logowania",
-    description: "Widok login/register.",
-    status: "in-progress",
-    assignee: "Kamil",
-  },
-  {
-    id: 3,
-    title: "Opisać zadania w Jira",
-    description: "Uzupełnić opisy i kryteria akceptacji.",
-    status: "done",
-    assignee: "Daniel",
-  },
-];
+﻿import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import TaskModal from "../components/TaskModal.jsx";
+import api from "../api/apiClient.js";
+import { getUser, logout } from "../utils/auth.js";
 
 const columns = [
   {
     key: "todo",
-    title: "Do zrobienia",
+    title: "Do zrobienia"
   },
   {
     key: "in-progress",
-    title: "W toku",
+    title: "W toku"
   },
   {
     key: "done",
-    title: "Zrobione",
-  },
+    title: "Zrobione"
+  }
 ];
 
-const emptyForm = {
-  title: "",
-  description: "",
-  status: "todo",
-  assignee: "",
-};
-
 function DashboardPage() {
-  const [tasks, setTasks] = useState(initialTasks);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [formData, setFormData] = useState(emptyForm);
+  const navigate = useNavigate();
+  const user = getUser();
 
-  const handleOpenModal = () => {
-    setIsModalOpen(true);
+  const [tasks, setTasks] = useState([]);
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+
+  const [modalMode, setModalMode] = useState(null);
+  const [selectedTask, setSelectedTask] = useState(null);
+
+  const [filters, setFilters] = useState({
+    search: "",
+    status: "all",
+    assignee: ""
+  });
+
+  const loadTasks = async () => {
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const response = await api.get("/tasks");
+      setTasks(response.data);
+    } catch (err) {
+      setError(err.response?.data?.message || "Nie udalo sie pobrac zadan.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleCloseModal = () => {
-    setIsModalOpen(false);
-    setFormData(emptyForm);
-  };
+  useEffect(() => {
+    loadTasks();
+  }, []);
 
-  const handleChange = (event) => {
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((task) => {
+      const searchValue = filters.search.toLowerCase();
+      const assigneeValue = filters.assignee.toLowerCase();
+
+      const matchesSearch =
+        task.title.toLowerCase().includes(searchValue) ||
+        task.description.toLowerCase().includes(searchValue);
+
+      const matchesStatus =
+        filters.status === "all" || task.status === filters.status;
+
+      const matchesAssignee =
+        !assigneeValue || task.assignee.toLowerCase().includes(assigneeValue);
+
+      return matchesSearch && matchesStatus && matchesAssignee;
+    });
+  }, [tasks, filters]);
+
+  const handleFilterChange = (event) => {
     const { name, value } = event.target;
 
-    setFormData((currentData) => ({
-      ...currentData,
-      [name]: value,
+    setFilters((currentFilters) => ({
+      ...currentFilters,
+      [name]: value
     }));
   };
 
-  const handleAddTask = (event) => {
-    event.preventDefault();
+  const handleOpenCreateModal = () => {
+    setSelectedTask(null);
+    setModalMode("create");
+  };
 
-    if (!formData.title.trim()) {
+  const handleOpenEditModal = (task) => {
+    setSelectedTask(task);
+    setModalMode("edit");
+  };
+
+  const handleCloseModal = () => {
+    setSelectedTask(null);
+    setModalMode(null);
+  };
+
+  const handleCreateTask = async (payload) => {
+    try {
+      const response = await api.post("/tasks", payload);
+      setTasks((currentTasks) => [...currentTasks, response.data]);
+      handleCloseModal();
+    } catch (err) {
+      setError(err.response?.data?.message || "Nie udalo sie dodac zadania.");
+    }
+  };
+
+  const handleUpdateTask = async (payload) => {
+    try {
+      const response = await api.put(`/tasks/${selectedTask.id}`, payload);
+
+      setTasks((currentTasks) =>
+        currentTasks.map((task) =>
+          task.id === selectedTask.id ? response.data : task
+        )
+      );
+
+      handleCloseModal();
+    } catch (err) {
+      setError(err.response?.data?.message || "Nie udalo sie edytowac zadania.");
+    }
+  };
+
+  const handleStatusChange = async (task, newStatus) => {
+    try {
+      const response = await api.put(`/tasks/${task.id}`, {
+        ...task,
+        status: newStatus
+      });
+
+      setTasks((currentTasks) =>
+        currentTasks.map((item) =>
+          item.id === task.id ? response.data : item
+        )
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || "Nie udalo sie zmienic statusu.");
+    }
+  };
+
+  const handleDeleteTask = async (taskId) => {
+    const isConfirmed = window.confirm("Czy na pewno chcesz usunac to zadanie?");
+
+    if (!isConfirmed) {
       return;
     }
 
-    const newTask = {
-      id: Date.now(),
-      title: formData.title,
-      description: formData.description,
-      status: formData.status,
-      assignee: formData.assignee || "Nieprzypisane",
-    };
+    try {
+      await api.delete(`/tasks/${taskId}`);
+      setTasks((currentTasks) =>
+        currentTasks.filter((task) => task.id !== taskId)
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || "Nie udalo sie usunac zadania.");
+    }
+  };
 
-    setTasks((currentTasks) => [...currentTasks, newTask]);
-    handleCloseModal();
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
   };
 
   return (
@@ -93,94 +167,117 @@ function DashboardPage() {
       <header className="dashboard-header">
         <div>
           <h1>Task Manager</h1>
-          <p>Tablica zadań dla projektu zespołowego.</p>
+          <p>
+            Zalogowano jako: <strong>{user?.name || "Uzytkownik"}</strong>
+          </p>
         </div>
 
-        <button onClick={handleOpenModal}>Dodaj zadanie</button>
+        <div className="header-actions">
+          <button onClick={handleOpenCreateModal}>Dodaj zadanie</button>
+          <button className="secondary-button" onClick={handleLogout}>
+            Wyloguj
+          </button>
+        </div>
       </header>
 
-      <section className="board">
-        {columns.map((column) => (
-          <div className="board-column" key={column.key}>
-            <h2>{column.title}</h2>
+      <section className="filters">
+        <input
+          type="text"
+          name="search"
+          placeholder="Szukaj po tytule lub opisie"
+          value={filters.search}
+          onChange={handleFilterChange}
+        />
 
-            <div className="task-list">
-              {tasks
-                .filter((task) => task.status === column.key)
-                .map((task) => (
-                  <article className="task-card" key={task.id}>
-                    <h3>{task.title}</h3>
-                    <p>{task.description || "Brak opisu."}</p>
-                    <span>Osoba: {task.assignee}</span>
-                  </article>
-                ))}
-            </div>
-          </div>
-        ))}
+        <select name="status" value={filters.status} onChange={handleFilterChange}>
+          <option value="all">Wszystkie statusy</option>
+          <option value="todo">Do zrobienia</option>
+          <option value="in-progress">W toku</option>
+          <option value="done">Zrobione</option>
+        </select>
+
+        <input
+          type="text"
+          name="assignee"
+          placeholder="Filtruj po osobie"
+          value={filters.assignee}
+          onChange={handleFilterChange}
+        />
       </section>
 
-      {isModalOpen && (
-        <div className="modal-backdrop">
-          <section className="modal">
-            <div className="modal-header">
-              <h2>Dodaj zadanie</h2>
-              <button className="secondary-button" onClick={handleCloseModal}>
-                Zamknij
-              </button>
-            </div>
+      {error && <div className="alert error">{error}</div>}
 
-            <form className="form" onSubmit={handleAddTask}>
-              <label>
-                Tytuł zadania
-                <input
-                  type="text"
-                  name="title"
-                  placeholder="np. Przygotować endpoint zadań"
-                  value={formData.title}
-                  onChange={handleChange}
-                  required
-                />
-              </label>
+      {isLoading ? (
+        <p>Ladowanie zadan...</p>
+      ) : (
+        <section className="board">
+          {columns.map((column) => {
+            const columnTasks = filteredTasks.filter(
+              (task) => task.status === column.key
+            );
 
-              <label>
-                Opis
-                <textarea
-                  name="description"
-                  placeholder="Krótki opis zadania"
-                  value={formData.description}
-                  onChange={handleChange}
-                  rows="4"
-                />
-              </label>
+            return (
+              <div className="board-column" key={column.key}>
+                <h2>
+                  {column.title} <span>{columnTasks.length}</span>
+                </h2>
 
-              <label>
-                Status
-                <select
-                  name="status"
-                  value={formData.status}
-                  onChange={handleChange}
-                >
-                  <option value="todo">Do zrobienia</option>
-                  <option value="in-progress">W toku</option>
-                  <option value="done">Zrobione</option>
-                </select>
-              </label>
+                <div className="task-list">
+                  {columnTasks.length === 0 && (
+                    <p className="empty-column">Brak zadan.</p>
+                  )}
 
-              <label>
-                Osoba przypisana
-                <input
-                  type="text"
-                  name="assignee"
-                  placeholder="np. Daniel"
-                  value={formData.assignee}
-                  onChange={handleChange}
-                />
-              </label>
+                  {columnTasks.map((task) => (
+                    <article className="task-card" key={task.id}>
+                      <h3>{task.title}</h3>
+                      <p>{task.description || "Brak opisu."}</p>
 
-              <button type="submit">Zapisz zadanie</button>
-            </form>
-          </section>
-        </div>
+                      <div className="task-meta">
+                        <span>Osoba: {task.assignee}</span>
+
+                        <select
+                          value={task.status}
+                          onChange={(event) =>
+                            handleStatusChange(task, event.target.value)
+                          }
+                        >
+                          <option value="todo">Do zrobienia</option>
+                          <option value="in-progress">W toku</option>
+                          <option value="done">Zrobione</option>
+                        </select>
+                      </div>
+
+                      <div className="task-actions">
+                        <button
+                          className="secondary-button"
+                          onClick={() => handleOpenEditModal(task)}
+                        >
+                          Edytuj
+                        </button>
+
+                        <button
+                          className="danger-button"
+                          onClick={() => handleDeleteTask(task.id)}
+                        >
+                          Usun
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {modalMode && (
+        <TaskModal
+          mode={modalMode}
+          task={selectedTask}
+          onClose={handleCloseModal}
+          onSubmit={modalMode === "edit" ? handleUpdateTask : handleCreateTask}
+        />
       )}
     </main>
   );

@@ -9,6 +9,13 @@ body {
   color: #1f2937;
 }
 
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
 button {
   border: none;
   border-radius: 8px;
@@ -23,6 +30,11 @@ button:hover {
   background: #1d4ed8;
 }
 
+button:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
 .secondary-button {
   background: #e5e7eb;
   color: #1f2937;
@@ -30,6 +42,14 @@ button:hover {
 
 .secondary-button:hover {
   background: #d1d5db;
+}
+
+.danger-button {
+  background: #dc2626;
+}
+
+.danger-button:hover {
+  background: #b91c1c;
 }
 
 .auth-page {
@@ -73,7 +93,10 @@ button:hover {
 
 .form input,
 .form textarea,
-.form select {
+.form select,
+.filters input,
+.filters select,
+.task-meta select {
   border: 1px solid #d1d5db;
   border-radius: 8px;
   padding: 12px;
@@ -106,7 +129,8 @@ button:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 32px;
+  gap: 24px;
+  margin-bottom: 24px;
 }
 
 .dashboard-header h1 {
@@ -116,6 +140,18 @@ button:hover {
 .dashboard-header p {
   margin: 0;
   color: #6b7280;
+}
+
+.header-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
 .board {
@@ -134,12 +170,27 @@ button:hover {
 .board-column h2 {
   margin: 0 0 16px;
   font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.board-column h2 span {
+  background: white;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 14px;
 }
 
 .task-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.empty-column {
+  color: #6b7280;
+  font-size: 14px;
 }
 
 .task-card {
@@ -158,10 +209,27 @@ button:hover {
   color: #6b7280;
 }
 
-.task-card span {
+.task-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.task-meta span {
   font-size: 14px;
   font-weight: 600;
   color: #374151;
+}
+
+.task-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.task-actions button {
+  flex: 1;
+  padding: 10px;
 }
 
 .modal-backdrop {
@@ -194,15 +262,36 @@ button:hover {
   margin: 0;
 }
 
-@media (max-width: 900px) {
-  .board {
+.alert {
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 16px 0;
+  font-weight: 600;
+}
+
+.alert.error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+@media (max-width: 1000px) {
+  .board,
+  .filters {
     grid-template-columns: 1fr;
   }
 
   .dashboard-header {
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
+  }
+
+  .header-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .header-actions button {
+    width: 100%;
   }
 
   .modal-header {
